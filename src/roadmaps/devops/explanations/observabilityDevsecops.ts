@@ -2,607 +2,760 @@ import type { TopicExplanation } from '../../../types/explanation';
 
 export const observabilityDevsecopsExplanation: TopicExplanation = {
     topicId: 'observability-devsecops',
-    title: 'Observability, SRE & DevSecOps',
+    title: 'Observability, Telemetry & SRE Deep Dive',
     subtitle:
-        'Metrics, Logs, Traces, OpenTelemetry, SLO Burn-Rate Alerting, and Shift-Left Security Guardrails',
-    readingTimeMinutes: 16,
+        'From Three Pillars, Prometheus, and Structured Logs to OpenTelemetry Pipelines, Multi-Window SLO Burn-Rate Alerting, eBPF Profiling, and Blameless Incident Command',
+    readingTimeMinutes: 26,
     mentalModel:
-        'Think of Observability, SRE, and DevSecOps as one closed feedback loop for running production safely. The Three Signals give you X-ray vision: Metrics tell you WHAT is hurting right now, Logs tell you WHY a specific request failed, and Traces show WHERE latency happened across network hops—all stitched together by OpenTelemetry trace IDs. SRE turns those signals into a shared contract via SLIs, SLOs, and Error Budgets so teams know when to ship features versus stabilize reliability. Finally, DevSecOps shifts security left by embedding automated guardrails—dynamic Vault secrets, SOPS encryption, Trivy SBOM scans, and Kyverno admission policies—directly into CI/CD and the cluster control plane so insecure workloads are blocked before they ever page on-call.',
+        'Observability and Site Reliability Engineering form a single closed feedback loop for understanding and steering live distributed systems. Telemetry gives you correlated X-ray vision across four complementary signals: Metrics tell you WHAT is hurting and how fast it is trending, Structured Logs explain WHY a specific request failed, Distributed Traces show WHERE time was spent across service hops, and Continuous Profiles reveal WHICH functions and memory allocations burned resources inside a slow span—all stitched together by OpenTelemetry W3C Trace Context and Exemplars. SRE turns those raw signals into quantitative reliability engineering: SLIs measure user happiness, SLOs and Error Budgets balance feature velocity against stability, multi-window burn-rate alerts wake humans only for genuine customer impact, and disciplined Incident Command plus Blameless Postmortems convert every outage into permanent systemic resilience.',
     architectureFlow: {
-        title: 'Unified Observability, SRE & DevSecOps Control Plane',
+        title: 'End-to-End Observability, Telemetry & SRE Feedback Loop',
         caption:
-            'Apps emit OTLP telemetry through an OpenTelemetry Collector to specialized backends while Vault, SOPS, Trivy, and Kyverno enforce security guardrails.',
-        ascii: `+------------------+  OTLP (gRPC)  +----------------------+
-|  App + OTel SDK  | ------------> |    OTel Collector    |
-| (traceparent id) |               | Recv -> Proc -> Exp  |
-+------------------+               +----------+-----------+
-         ^                                    |
-         | Guardrails         +---------------+---------------+
-+--------+---------+          | Metrics       | Logs          | Traces
-| Vault + SOPS     |          v               v               v
-| Trivy + Kyverno  |   +------------+  +------------+  +------------+
-| (Shift-Left Sec) |   | Prometheus |  |    Loki    |  |   Tempo    |
-+------------------+   |   (TSDB)   |  | (Labels)   |  |  (Spans)   |
-                       +-----+------+  +-----+------+  +-----+------+
-                             |               |               |
-                             +---------------+---------------+
-                                             v
-                               +---------------------------+
-                               |  Grafana + Alertmanager   |
-                               | (Dashboards & SLO Alerts) |
-                               +---------------------------+`,
+            'Application SDKs and zero-code eBPF sensors stream telemetry through a two-tier OpenTelemetry Collector into specialized storage backends, powering Grafana correlation, SLO burn-rate alerts, Alertmanager routing, and blameless incident learning.',
+        ascii: `+----------------------------------+
+|  Apps (OTel SDK) + eBPF Sensors  |
+|  W3C traceparent / JSON / pprof  |
++----------------+-----------------+
+                 | OTLP (gRPC 4317 / HTTP 4318) + eBPF
+                 v
++-------------------------------------------------------------------+
+|             OpenTelemetry Collector (Agent -> Gateway)            |
+|  memory_limiter -> redact/filter -> loadbalance -> tail_sampling  |
+|                            -> batch                               |
++-----+------------------+------------------+------------------+----+
+      | Metrics          | Logs             | Traces           | Profiles
+      v                  v                  v                  v
++------------+    +------------+    +------------+    +-------------+
+| Prometheus |    |  Grafana   |    |  Grafana   |    |   Grafana   |
+|  / Mimir   |    |    Loki    |    |   Tempo    |    |  Pyroscope  |
+| (TSDB/Ex.) |    | (Chunks)   |    |  (Spans)   |    | (Flamegr.)  |
++-----+------+    +-----+------+    +-----+------+    +------+------+
+      |                 |                 |                  |
+      +-----------------+--------+--------+------------------+
+                                 v
+            +----------------------------------------+
+            |  Grafana Dashboards + Burn-Rate SLOs   |
+            |  (RED/USE, Exemplars -> Trace -> Log)  |
+            +--------------------+-------------------+
+                                 | Firing SLO Alerts
+                                 v
+            +----------------------------------------+
+            |   Alertmanager (Group / Route / Mute   |
+            |   / Inhibit / Watchdog Dead-Man Switch)|
+            +--------------------+-------------------+
+                                 | Critical Page vs Ticket
+                                 v
+            +----------------------------------------+
+            | Incident Command (ICS) -> Mitigation   |
+            | -> Blameless Postmortem -> Automation  |
+            +----------------------------------------+`,
     },
     sections: [
         {
-            id: 'three-pillars-red-use',
-            title: 'Metrics, Logs & Traces: The Three Pillars + RED & USE Methods',
+            id: 'pillars-golden-signals-red-use',
+            title: 'The Three Pillars, Four Golden Signals, RED & USE Frameworks',
             level: 'beginner',
             summary:
-                'Understand how Metrics, Logs, and Traces solve different halves of an outage, how RED and USE structure dashboards, and how OpenTelemetry unifies telemetry collection.',
+                'Build a crisp operational vocabulary distinguishing monitoring from observability and structuring dashboards so responders pinpoint user impact and bottlenecks in seconds.',
             paragraphs: [
-                'Monitoring tells you whether a known failure mode is happening; observability lets you ask arbitrary questions about unknown failure modes without deploying new code. Production observability relies on three correlated telemetry signals. Metrics are compact numeric time series ideal for alerting, SLO calculations, and long-term capacity trends—they tell you WHAT is degraded. Logs are timestamped, structured event records containing rich context like stack traces and validation errors—they tell you WHY a request failed. Distributed Traces represent a request as a causal tree of spans across microservices, queues, and databases—they show WHERE latency or errors originated along the critical path.',
-                'To avoid staring at hundreds of unorganized graphs during an incident, experienced engineers organize dashboards around two complementary methodologies. Use the RED method (Rate, Errors, Duration) for every request-driven microservice: how many requests per second arrive, what percentage fail, and how long they take at p50/p95/p99. Use the USE method (Utilization, Saturation, Errors) for every underlying infrastructure resource (CPU, memory, disk I/O, network queues): how busy the resource is, how much work is queued waiting for it, and whether hardware or kernel errors occurred. RED reveals customer pain; USE pinpoints the host or container bottleneck causing it.',
-                'OpenTelemetry (OTel) eliminates vendor lock-in by standardizing how all three signals are generated, correlated, and routed. Services propagate the W3C traceparent HTTP header (version-traceId-parentSpanId-flags) across downstream calls and inject that same trace_id into structured JSON logs and Prometheus exemplars. Instead of shipping telemetry directly to storage backends, workloads send OTLP traffic to an OpenTelemetry Collector pipeline (Receivers -> Processors -> Exporters), where batching, memory limits, PII redaction, and tail-based sampling happen centrally.',
+                'Traditional monitoring verifies known failure modes—checking whether a disk is 90% full or an HTTP health check returns 200. Observability goes further: it is a property of a system that lets engineers ask arbitrary questions about unknown, novel production failures purely by inspecting external telemetry, without shipping new print statements or redeploying code. In distributed architectures where a single user click fans out across gateways, caches, queues, and databases, observability is achieved by correlating three foundational pillars (plus a fourth emerging pillar, continuous profiling).',
+                'Each pillar excels at a distinct question during triage. Metrics are compact numerical time series (timestamp, float value, low-cardinality labels) optimized for fast aggregation, long-term trend storage, and SLO alerting—they tell you WHAT is degraded. Structured Logs are discrete, timestamped JSON event records carrying arbitrary business and error payloads—they tell you WHY a specific request failed. Distributed Traces model a request as a causal Directed Acyclic Graph (DAG) of timed spans across network boundaries—they reveal WHERE latency, retries, or failures originated along the critical path.',
+                'Raw telemetry turns into noise unless organized around disciplined diagnostic frameworks. Google SRE defines the Four Golden Signals for any user-facing system: Latency (differentiating successful vs. failed request duration), Traffic (demand in requests or transactions per second), Errors (explicit 5xx failures and implicit wrong-content failures), and Saturation (how close a constrained resource is to queuing or spilling). In day-to-day microservice operations, engineers pair the RED method (Rate, Errors, Duration) at the top of every service dashboard to measure customer experience with the USE method (Utilization, Saturation, Errors) at the bottom to expose host CPU throttling, memory working set pressure, disk I/O queues, and socket drops causing the customer pain.',
             ],
             diagram: {
-                title: 'W3C traceparent Context Propagation Across Microservices',
+                title: 'RED (Service Layer) Mapped to USE (Infrastructure Layer)',
                 caption:
-                    'Every hop preserves the same 128-bit Trace ID while creating a new 64-bit Span ID referencing its caller.',
-                ascii: `Client
-  | HTTP POST /checkout
-  v
-+---------------------+  traceparent: 00-4bf92f...36-00f067...b7-01
-|   API Gateway       |  Span A (root)          [182ms total]
-+----------+----------+
-           | gRPC CreateOrder
-           v
-+---------------------+  traceparent: 00-4bf92f...36-a1b2c3...99-01
-|   Checkout Service  |  Span B (parent: A)     [165ms]
-+----------+----------+
-           | SQL INSERT orders
-           v
-+---------------------+  Log line includes: {"trace_id":"4bf92f...36"}
-|   PostgreSQL DB     |  Span C (parent: B)     [140ms <- bottleneck!]
-+---------------------+`,
+                    'Read dashboards top-down: RED confirms whether users are hurting; USE reveals which underlying resource bottleneck is starving the service.',
+                ascii: `+-----------------------------------------------------------------+
+| TOP ROW — RED Method (Customer-Facing Service Symptoms)         |
+|  [Rate: 1,420 req/s]  [Errors: 2.8% 5xx]  [Duration: p99 840ms] |
++-------------------------------+---------------------------------+
+                                | Drill Down (Same $service)
+                                v
++-----------------------------------------------------------------+
+| BOTTOM ROW — USE Method (Infrastructure & Runtime Causes)       |
+|  CPU: Util 78% | Saturation (CFS Throttled): 42%  | Errors: 0   |
+|  DB Pool: Util 100% | Wait Queue: 64 reqs         | Timeouts: 9 |
++-----------------------------------------------------------------+`,
             },
             example: {
-                title: 'OpenTelemetry Collector Pipeline Configuration',
+                title: 'Inspecting Live RED & USE Telemetry from the Terminal',
+                language: 'bash',
+                code: `# 1. Inspect raw Prometheus exposition output directly from a pod
+curl -s http://localhost:8080/metrics | grep -E '^http_server_request_duration_seconds_(count|bucket)' | head -n 8
+
+# 2. Verify structured JSON logs carry consistent correlation fields
+kubectl logs -n payments deploy/checkout-api --tail=3 | jq '{ts, level, route, status, duration_ms, trace_id}'`,
+                walkthrough:
+                    'Checking raw `/metrics` output and piping pod stdout through `jq` lets you validate instrumentation contracts immediately during development—before Prometheus or Loki ever scrapes the service. Confirming low-cardinality route templates (`/v1/orders/:id`) and valid 32-hex `trace_id` values here prevents cardinality bombs and broken correlation in production.',
+            },
+            keyTakeaways: [
+                'Use Metrics for WHAT is degraded and alerting, Traces for WHERE latency occurred across hops, and Structured Logs for WHY an individual request failed.',
+                'Lead every service dashboard with RED (Rate, Errors, Duration) and follow with USE (Utilization, Saturation, Errors) so triage moves logically from symptom to cause.',
+                'Always inspect tail percentiles (p95, p99) rather than mean latency; averages mask the slowest 1% of users who often trigger cascading retries.',
+                'Standardize field names (`service`, `env`, `route`, `trace_id`, `span_id`) across every language runtime to unlock seamless cross-signal correlation.',
+            ],
+        },
+        {
+            id: 'prometheus-tsdb-promql-loki-logging',
+            title: 'Prometheus TSDB, Core PromQL & Loki Structured Logging',
+            level: 'beginner',
+            summary:
+                'Understand how Prometheus scrapes and stores time series, how Counters, Gauges, and Histograms behave under PromQL, and how Loki indexes low-cardinality streams cleanly.',
+            paragraphs: [
+                'Prometheus uses a pull-based architecture: targets expose current metric state in plain text (or OpenMetrics/protobuf) over HTTP `/metrics`, and Prometheus scrapes them on a fixed cadence (typically 15s or 30s) discovered dynamically via Kubernetes `ServiceMonitor` and `PodMonitor` resources. Inside Prometheus, every unique combination of metric name plus label key-value pairs constitutes one active time series held in memory inside the TSDB Head Block and persisted via a Write-Ahead Log (WAL) before compacting into immutable 2-hour disk blocks.',
+                'Choosing the right metric type dictates which PromQL functions produce valid math. A Counter only increments (resetting to 0 when a pod restarts), so you must always wrap it in `rate(metric[5m])` (per-second average across the window) or `increase(metric[1h])` (total change), both of which automatically handle counter resets. Always make your `rate()` range window at least 4x the scrape interval so a single missed scrape never yields empty results. A Gauge represents a point-in-time snapshot (memory bytes, active connections) and is queried directly or smoothed with `avg_over_time()`. Classic Histograms emit cumulative `_bucket{le="..."}` counters plus `_sum` and `_count`; to compute fleet-wide p95 or p99 latency, you MUST sum buckets across instances while preserving `le` (`sum by (le, service)`) before calling `histogram_quantile()`. Newer Native Histograms encode dynamic exponential buckets inside a single time series, eliminating manual bucket guesswork and cutting series counts by ~10x.',
+                'Grafana Loki complements Prometheus by applying the exact same label philosophy to logs. Rather than building an expensive full-text inverted index like Elasticsearch, Loki indexes only a tiny set of stream labels (`cluster`, `namespace`, `service`, `env`) and compresses raw log lines into chunks stored in S3/GCS. LogQL queries select streams by label first, run ultra-fast raw substring filters (`|= "timeout"`, `!= "/healthz"`) before parsing JSON (`| json`), and can extract numeric fields on the fly into live metrics via `unwrap` and `quantile_over_time()`. Never place unbounded identifiers (`user_id`, `trace_id`, `ip`, raw UUID URLs) into either Prometheus labels or Loki stream labels—keep them inside JSON log bodies or span attributes.',
+            ],
+            fileTree: {
+                title: 'Clean Observability Repo Structure',
+                root: 'platform-observability',
+                nodes: [
+                    {
+                        name: 'prometheus',
+                        kind: 'folder',
+                        children: [
+                            { name: 'servicemonitors/', kind: 'folder', comment: 'Per-service scrape definitions + sampleLimit' },
+                            { name: 'recording-rules/', kind: 'folder', comment: 'Pre-aggregated level:metric:ops rules' },
+                            { name: 'alert-rules/', kind: 'folder', comment: 'SLO burn-rate rules + promtool tests' },
+                        ],
+                    },
+                    {
+                        name: 'loki',
+                        kind: 'folder',
+                        children: [
+                            { name: 'alloy-log-pipeline.river', kind: 'file', comment: 'Drop health checks, redact PII, low-card labels' },
+                        ],
+                    },
+                    {
+                        name: 'dashboards',
+                        kind: 'folder',
+                        children: [
+                            { name: 'service-red-use.json', kind: 'file', highlight: true, comment: 'Templated Dashboard-as-Code' },
+                        ],
+                    },
+                ],
+            },
+            example: {
+                title: 'Classic vs. Native Histogram PromQL + High-Speed LogQL Triage',
+                language: 'promql',
+                code: `# 1. Classic Histogram fleet-wide p99 latency (MUST keep "le" when summing!)
+histogram_quantile(
+    0.99,
+    sum by (le, service) (
+        rate(http_server_request_duration_seconds_bucket{env="prod"}[5m])
+    )
+)
+
+# 2. Prometheus Native Histogram p99 latency (single series, no "le" label required)
+histogram_quantile(
+    0.99,
+    sum by (service) (
+        rate(http_server_request_duration_seconds{env="prod"}[5m])
+    )
+)
+
+# 3. Loki LogQL: narrow labels -> fast line filter -> JSON parse -> metric unwrap
+quantile_over_time(
+    0.95,
+    {namespace="payments", service="checkout-api"}
+        |= "db_query"
+        != "/healthz"
+        | json
+        | unwrap duration_ms [5m]
+) by (route)`,
+                walkthrough:
+                    'Query 1 aggregates cumulative buckets across all pods first so Prometheus interpolates the true global p99 instead of averaging per-pod percentiles. Query 2 achieves higher precision with a fraction of the cardinality using Native Histograms. Query 3 illustrates optimal LogQL ordering: indexed label selectors narrow streams, raw `|=` / `!=` filters discard irrelevant lines before CPU-intensive `| json` parsing, and `unwrap` turns structured latency fields into an instant p95 graph.',
+            },
+            keyTakeaways: [
+                'Wrap Counters in `rate()` with a window at least 4x the scrape interval; reserve `irate()` strictly for ad-hoc micro-spike debugging and never for alerts.',
+                'Aggregate classic histogram `_bucket` counters with `sum by (le, ...)` before calling `histogram_quantile()`, or adopt Prometheus Native Histograms.',
+                'In LogQL, always place line filters (`|=`, `!=`) before `| json` or `| logfmt` parsers to minimize chunk scanning latency.',
+                'Protect both Prometheus TSDB memory and Loki chunk indexes by keeping labels strictly bounded and never indexing `user_id`, `trace_id`, or unnormalized URLs.',
+            ],
+        },
+        {
+            id: 'opentelemetry-context-collector-tail-sampling',
+            title: 'OpenTelemetry Architecture: Context Propagation, Collector Topologies & Tail Sampling',
+            level: 'intermediate',
+            summary:
+                'Decouple services from proprietary observability vendors using OTLP, propagate W3C trace context across sync and async boundaries, and engineer resilient two-tier Collector pipelines with trace-aware tail sampling.',
+            paragraphs: [
+                'OpenTelemetry (OTel) is the CNCF standard unifying instrumentation APIs, semantic conventions, wire protocols (OTLP over gRPC/HTTP), and the vendor-neutral OpenTelemetry Collector. Applications combine zero-code auto-instrumentation (language agents or the Kubernetes OpenTelemetry Operator) for HTTP, gRPC, SQL, and messaging libraries with focused manual instrumentation that records domain attributes (`order.currency`, `payment.provider`) and explicit error statuses. Every synchronous and asynchronous hop propagates the W3C `traceparent` header (`version-traceId-parentSpanId-traceFlags`), ensuring downstream services join the same 128-bit Trace ID—and for batch message consumers processing events from many producers, OpenTelemetry Span Links connect each consumer span back to multiple upstream traces without creating an artificial single parent.',
+                'Production deployments rarely send telemetry directly from application pods to storage backends. Instead, they deploy the OpenTelemetry Collector in a two-tier topology: lightweight node-local DaemonSet agents receive OTLP over loopback/host-local traffic, attach Kubernetes metadata (`k8sattributes` for pod, namespace, deployment, node), and forward telemetry via the `loadbalancing` exporter to a horizontally scaled central Gateway tier. Inside the Gateway pipeline (`Receivers -> Processors -> Exporters`), processor order is critical: `memory_limiter` always runs first to shed load gracefully instead of OOMKilling, followed by health-check filters, PII/header redaction (`attributes`), `tail_sampling`, and finally `batch` to compress outbound RPCs.',
+                'Tracing 100% of requests in high-throughput systems is prohibitively expensive, yet naive head-based sampling (flipping a 1% coin at the API gateway) discards 99% of rare checkout errors before anyone knows they failed. Tail-based sampling solves this at the Collector Gateway by buffering every span of a trace for a short `decision_wait` (e.g., 10 seconds) and then applying deterministic policies: retain 100% of traces containing any `ERROR` span, 100% of traces exceeding a latency threshold (e.g., >500ms), and only 5% of fast healthy traffic. Because a tail sampler must observe all spans of a trace to decide accurately, multiple Gateway replicas require a routing layer using the `loadbalancing` exporter keyed by `traceID` so every span of a given trace hashes consistently to the exact same gateway pod.',
+            ],
+            diagram: {
+                title: 'Two-Tier OpenTelemetry Collector with Trace-ID Affinity for Tail Sampling',
+                caption:
+                    'Edge agents hash by traceID so every span of a distributed request lands on the same stateful tail-sampling Gateway replica.',
+                ascii: `[Pod A: Gateway] --\\                     +--> [OTel Gateway #1] (Trace 4bf9...)
+                    +-> [OTel Agent DS] -+     tail_sampling: ERROR -> KEEP 100%
+[Pod B: Checkout] -/    (k8sattributes   |
+                         + loadbalancing +--> [OTel Gateway #2] (Trace 9c18...)
+                         by traceID)           tail_sampling: OK/12ms -> 5% sample
+                                                      |
+                                                      v
+                                            [Grafana Tempo (OTLP)]`,
+            },
+            example: {
+                title: 'Agent-Tier Load-Balancing Exporter Targeting Stateful Tail-Sampling Gateways',
                 language: 'yaml',
                 code: `receivers:
     otlp:
         protocols:
             grpc:
                 endpoint: 0.0.0.0:4317
-            http:
-                endpoint: 0.0.0.0:4318
 
 processors:
     memory_limiter:
         check_interval: 1s
-        limit_mib: 512
-    batch:
-        send_batch_size: 1024
-        timeout: 5s
+        limit_percentage: 80
+        spike_limit_percentage: 25
+    k8sattributes:
+        auth_type: serviceAccount
+        extract:
+            metadata:
+                - k8s.namespace.name
+                - k8s.deployment.name
+                - k8s.pod.name
+                - k8s.node.name
 
 exporters:
-    prometheusremotewrite:
-        endpoint: http://prometheus:9090/api/v1/write
-    otlphttp/loki:
-        endpoint: http://loki:3100/otlp
-    otlp/tempo:
-        endpoint: tempo:4317
-        tls:
-            insecure: true
+    # Consistently hashes spans by traceID across all Gateway StatefulSet pods
+    loadbalancing:
+        routing_key: traceID
+        protocol:
+            otlp:
+                tls:
+                    insecure: false
+        resolver:
+            dns:
+                hostname: otel-gateway-headless.monitoring.svc.cluster.local
+                port: 4317
 
 service:
     pipelines:
-        metrics:
-            receivers: [otlp]
-            processors: [memory_limiter, batch]
-            exporters: [prometheusremotewrite]
-        logs:
-            receivers: [otlp]
-            processors: [memory_limiter, batch]
-            exporters: [otlphttp/loki]
         traces:
             receivers: [otlp]
-            processors: [memory_limiter, batch]
-            exporters: [otlp/tempo]`,
+            processors: [memory_limiter, k8sattributes]
+            exporters: [loadbalancing]`,
                 walkthrough:
-                    'All applications emit a single protocol (OTLP on port 4317/4318). The memory_limiter processor always runs first to prevent OOM crashes during traffic spikes, followed by batch to reduce network overhead. Exporters then fan each signal out to Prometheus, Loki, and Tempo without changing a single line of application code.',
+                    'Running this lightweight DaemonSet agent on every Kubernetes node keeps pod egress fast, enriches spans with verified cluster metadata, and uses headless DNS discovery with `routing_key: traceID` so every span from every service sharing a trace arrives at the exact same Gateway Collector pod for accurate tail-based sampling.',
             },
             keyTakeaways: [
-                'Use Metrics for fast alerting and trends, Traces to isolate slow service hops, and Logs to inspect exact error payloads.',
-                'Apply RED (Rate, Errors, Duration) to microservices and USE (Utilization, Saturation, Errors) to compute, storage, and network resources.',
-                'Propagate W3C traceparent headers and emit trace_id in JSON logs so engineers can jump from a failing metric spike straight to the exact trace and log lines.',
-                'Run an OpenTelemetry Collector with memory_limiter and batch processors to decouple instrumentation from storage backends.',
+                'Standardize every HTTP proxy, gRPC service, and message broker on W3C Trace Context (`traceparent`, `tracestate`) and use Span Links for fan-in async batch consumers.',
+                'Always place `memory_limiter` first and `batch` last in Collector pipelines, and monitor `otelcol_exporter_send_failed_spans` and `otelcol_processor_refused_spans`.',
+                'Tail-based sampling retains 100% of error and slow traces while cutting healthy baseline volume by 90–95%, but multi-replica gateways require trace-ID consistent hashing via the `loadbalancing` exporter.',
+                'Redact authorization headers, cookies, and PII inside the Collector before telemetry leaves the cluster boundary.',
             ],
         },
         {
-            id: 'promql-logql-cardinality',
-            title: 'PromQL & LogQL Internals: Counters, Histograms & Label Cardinality',
-            level: 'beginner',
-            summary:
-                'Master Prometheus pull-based TSDB mechanics, rate() vs irate(), classic and native histograms, Loki label-only indexing, and how to prevent cardinality explosions.',
-            paragraphs: [
-                'Prometheus operates on a pull-based architecture: targets expose current metric state on an HTTP /metrics endpoint, and Prometheus scrapes them on a fixed interval (commonly 15s or 30s). Each unique combination of metric name plus label key-value pairs defines one active time series stored in the TSDB head block and Write-Ahead Log (WAL). Counters only increment (resetting to 0 on pod restarts), Gauges move freely up and down, and Classic Histograms record distributions across cumulative _bucket{le="..."} series alongside _sum and _count. Newer Prometheus Native Histograms pack dynamic exponential buckets into a single time series, cutting histogram cardinality by an order of magnitude while improving quantile accuracy.',
-                'Writing accurate PromQL requires understanding how range vectors behave. Always wrap counters in rate() or increase(), which automatically detect and adjust for pod restarts. Use rate(metric[5m]) (or [$__rate_interval] in Grafana) for dashboards and alerting because it averages across every sample in the window and resists single-scrape jitter. Reserve irate()—which inspects only the last two data points—for ad-hoc high-resolution debugging of bursty traffic; never use irate() in alerts because a brief micro-spike or missed scrape causes flapping. For Classic Histograms, always aggregate buckets with sum by (le) before calling histogram_quantile(); with Native Histograms, you can pass rate(metric[5m]) directly into histogram_quantile().',
-                'Grafana Loki takes a deliberately minimalist approach to log storage: unlike Elasticsearch, Loki does NOT full-text index every word in your logs. Instead, it indexes only a small set of stream labels (such as cluster, namespace, and app) and stores compressed raw log chunks in cheap object storage (S3/GCS). LogQL queries first narrow streams with label selectors, apply fast line filters (|=, !=), parse structured payloads on the fly (| json, | logfmt, | pattern), and optionally convert numeric fields into metrics using unwrap. Because both Prometheus TSDB memory and Loki chunk indexes scale with unique label combinations, putting unbounded values like user_id, trace_id, or raw UUID URLs into labels causes catastrophic cardinality blowups.',
-            ],
-            example: {
-                title: 'Classic vs. Native Histograms in PromQL + LogQL Metric Extraction',
-                language: 'promql',
-                code: `# 1. Classic Histogram p99 latency per service (MUST keep "le" label!)
-histogram_quantile(
-    0.99,
-    sum by (le, service) (
-        rate(http_request_duration_seconds_bucket{env="prod"}[5m])
-    )
-)
-
-# 2. Prometheus Native Histogram p99 latency (single time series, no "le")
-histogram_quantile(
-    0.99,
-    sum by (service) (
-        rate(http_request_duration_seconds{env="prod"}[5m])
-    )
-)
-
-# 3. Loki LogQL: extract p95 DB query duration from JSON logs by endpoint
-quantile_over_time(
-    0.95,
-    {namespace="prod", app="checkout"}
-        |= "db_query"
-        | json
-        | unwrap duration_ms [5m]
-) by (endpoint)`,
-                walkthrough:
-                    'Query 1 sums cumulative _bucket counters across all pods while preserving le so Prometheus can interpolate the true global p99. Query 2 shows how Native Histograms simplify the exact same calculation without bucket label explosion. Query 3 demonstrates Loki filtering by indexed labels first, pre-filtering lines containing db_query before JSON parsing, and unwrapping a numeric field into a time-series quantile.',
-            },
-            keyTakeaways: [
-                'Use rate() for alerts and SLOs; reserve irate() strictly for short-window interactive troubleshooting of spiky counters.',
-                'Classic Histograms require sum by (le) before histogram_quantile(); Native Histograms store exponential buckets in one series and drop the le grouping.',
-                'Loki indexes only stream labels and scans compressed chunks on demand—place line filters (|=) before | json parsers for maximum query speed.',
-                'Keep labels strictly bounded (env, service, status_class, route_template); never put user_id, IP addresses, or trace_id into Prometheus or Loki labels.',
-            ],
-        },
-        {
-            id: 'sre-slis-slos-burn-rate',
-            title: 'SRE in Practice: SLIs, SLOs, Burn-Rate Alerts & Blameless Postmortems',
+            id: 'sre-slos-burn-rate-alertmanager',
+            title: 'SRE Reliability Engineering: SLIs, SLOs, Burn-Rate Alerts & Alertmanager',
             level: 'intermediate',
             summary:
-                'Translate user happiness into measurable SLIs, manage release velocity with Error Budgets, configure Google SRE multi-window burn-rate alerts, and run blameless postmortems.',
+                'Replace noisy static threshold alerts with quantitative user-centric SLIs, Error Budget governance, multi-window burn-rate alerting, and disciplined Alertmanager routing and inhibition.',
             paragraphs: [
-                'Site Reliability Engineering replaces gut-feel operations with quantitative reliability targets. Start with an SLI (Service Level Indicator): a ratio of good events over valid events measured as close to the user as possible—for example, the percentage of non-synthetic HTTP requests returning status < 500 within 300ms. An SLO (Service Level Objective) sets the internal reliability target for that SLI over a rolling window (e.g., 99.9% over 30 days), while an SLA (Service Level Agreement) is the external legal contract with looser thresholds and customer remedies. The inverse of your SLO is your Error Budget: a 99.9% 30-day SLO grants a 0.1% error budget (43.2 minutes of complete downtime, or 1,000 failed requests per million). When budget remains, teams ship rapidly; when budget is exhausted, feature launches freeze in favor of reliability hardening.',
-                'Naive static alerts ("error rate > 1% for 5 minutes") either page engineers for meaningless two-minute blips or miss slow, steady regressions that silently drain the entire monthly budget. The Google SRE Workbook solves this with Multi-Window, Multi-Burn-Rate alerting. Burn rate measures how fast error budget is disappearing relative to the SLO window: a 1x burn rate consumes 100% of the 30-day budget in 30 days, while a 14.4x burn rate burns 2% of the entire monthly budget in just 1 hour (exhausting it in ~2 days). Every alert pairs a long window (e.g., 1h or 6h) for high precision with a short window (1/12th as long, e.g., 5m or 30m) using logical AND so alerts fire quickly on real incidents and auto-resolve within minutes once a rollback succeeds.',
-                'When an incident does occur, disciplined execution minimizes customer impact and maximizes organizational learning. Assign clear roles immediately: an Incident Commander coordinates decisions and keeps channels focused, a Communications Lead updates stakeholders and status pages, and Subject Matter Experts diagnose and mitigate. After service is restored, write a Blameless Postmortem for every significant SLO breach. Assume engineers acted rationally with the information they had; focus on systemic contributing factors—missing canary checks, ambiguous runbooks, unguarded database migrations—and commit to concrete, owned, time-bound remediation tasks.',
+                'Reliability is a product feature, and 100% reliability is almost always the wrong target because each additional "nine" multiplies infrastructure complexity and freezes delivery speed. SRE anchors reliability in three nested concepts. An SLI (Service Level Indicator) is a precise quantitative ratio of good user events divided by valid user events measured as close to the customer as possible—for example, the fraction of valid API requests returning HTTP status < 500 within 300ms. An SLO (Service Level Objective) sets the internal reliability target over a rolling window (e.g., 99.9% over 30 days). An SLA (Service Level Agreement) is the external legal contract with looser thresholds and financial credits. Subtracting the SLO from 100% produces the Error Budget: a 99.9% 30-day SLO permits 0.1% failure—43.2 minutes of total outage or 1,000 errors per million requests. While budget remains, teams deploy fast; when budget hits zero, an agreed Error Budget Policy pauses risky releases until stability work restores headroom.',
+                'Static threshold alerts ("5xx > 1% for 5 minutes" or "CPU > 85%") create chronic alert fatigue because they ignore both error budget consumption and recovery speed. The Google SRE Workbook replaces them with Multi-Window, Multi-Burn-Rate alerting. Burn rate expresses how fast budget is vanishing relative to the 30-day window: a 1x burn rate drains 100% in 30 days, while a 14.4x burn rate consumes 2% of the entire monthly budget in 1 hour (exhausting it in ~2.1 days). Every burn-rate alert evaluates a long window (e.g., 1h or 6h) for precision AND a short window (1/12th as long, e.g., 5m or 30m) for fast reset. If a bad canary deploy causes a 3% error spike, both windows cross 1.44% within minutes and page on-call; the moment a rollback stops the bleeding, the 5m window drops below threshold and auto-resolves the alert immediately rather than staying noisy for an hour.',
+                'Alertmanager completes the alerting pipeline by turning raw firing Prometheus alerts into clean, non-redundant human actions. Grouping (`group_by: [cluster, namespace, service, alertname]`) collapses 50 failing pods into one coherent incident notification. Routing trees send `severity: critical` SLO pages to the owning team’s pager, route `severity: warning` slow-burn tickets to Slack/Jira muted outside business hours via `mute_time_intervals`, and continuously forward an always-firing `Watchdog` alert to an external dead-man switch so you know immediately if Prometheus or Alertmanager itself goes silent. Finally, `inhibit_rules` suppress noisy downstream alerts (such as pod crashes or warning slow-burn tickets) whenever a higher-level root alert (`KubeNodeNotReady` or critical fast-burn page) is already active.',
             ],
             diagram: {
-                title: 'Multi-Window, Multi-Burn-Rate Alerting Tiers (30-Day 99.9% SLO)',
+                title: 'Google SRE Multi-Window, Multi-Burn-Rate Matrix (30-Day 99.9% SLO)',
                 caption:
-                    'Combining long and short windows catches both catastrophic outages and slow error leaks without alert fatigue.',
-                ascii: `Burn Rate | Budget Used | Long + Short Win | Action  | Exhausts In
-----------+-------------+------------------+---------+------------
-  14.4x   |  2% in 1h   |  1h AND 5m       | PAGE    | ~2.1 days
-   6.0x   |  5% in 6h   |  6h AND 30m      | PAGE    | ~5.0 days
-   3.0x   | 10% in 24h  | 24h AND 2h       | TICKET  | ~10 days
-   1.0x   | 10% in 3d   |  3d AND 6h       | TICKET  |  30 days`,
+                    'Pairing long and short windows catches both sudden outages and slow budget leaks while auto-resolving rapidly after mitigation.',
+                ascii: `Burn Rate | Budget Spent | Error % (99.9%) | Long AND Short | Routing | Exhausts In
+----------+--------------+-----------------+----------------+---------+------------
+  14.4x   |  2% in 1h    |     > 1.44%     |  1h AND 5m     | PAGE    | ~2.1 days
+   6.0x   |  5% in 6h    |     > 0.60%     |  6h AND 30m    | PAGE    | ~5.0 days
+   3.0x   | 10% in 24h   |     > 0.30%     | 24h AND 2h     | TICKET  | ~10 days
+   1.0x   | 10% in 3d    |     > 0.10%     |  3d AND 6h     | TICKET  |  30 days`,
             },
             example: {
-                title: 'Prometheus Multi-Window SLO Burn-Rate Alert Rule',
+                title: 'Offline Unit Testing an SLO Burn-Rate Alert with promtool',
                 language: 'yaml',
-                code: `groups:
-    - name: checkout-slo-burn-rate
-      rules:
-          # Fast Burn: 14.4x rate on 99.9% SLO (error budget = 0.001)
-          - alert: CheckoutFastErrorBudgetBurn
-            expr: |
-                (
-                  sum(rate(http_requests_total{service="checkout",status=~"5.."}[1h]))
-                  /
-                  sum(rate(http_requests_total{service="checkout"}[1h]))
-                ) > (14.4 * 0.001)
-                and
-                (
-                  sum(rate(http_requests_total{service="checkout",status=~"5.."}[5m]))
-                  /
-                  sum(rate(http_requests_total{service="checkout"}[5m]))
-                ) > (14.4 * 0.001)
-            for: 2m
-            labels:
-                severity: page
-                service: checkout
-            annotations:
-                summary: "Checkout burning 30d error budget at >14.4x"
-                description: "2% of monthly budget consumed in 1h; check recent deploys and traces."`,
+                code: `rule_files:
+    - checkout-slo-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+    - interval: 1m
+      input_series:
+          # 100 req/s steady traffic with 2 req/s (2% > 1.44%) returning HTTP 500 for 65 minutes
+          - series: 'http_server_request_duration_seconds_count{service="checkout-api",http_response_status_code="200"}'
+            values: '0+5880x70'
+          - series: 'http_server_request_duration_seconds_count{service="checkout-api",http_response_status_code="500"}'
+            values: '0+120x65 7800x5'
+      alert_rule_test:
+          # Must page once both 1h and 5m windows exceed 14.4x burn rate
+          - eval_time: 65m
+            alertname: CheckoutErrorBudgetFastBurn
+            exp_alerts:
+                - exp_labels:
+                      severity: critical
+                      team: payments
+                      service: checkout-api
+                      slo: availability-99.9
+          # Must auto-resolve within 5 minutes once 500 errors stop at t=65m
+          - eval_time: 70m
+            alertname: CheckoutErrorBudgetFastBurn
+            exp_alerts: []`,
                 walkthrough:
-                    'For a 99.9% SLO, the allowed error fraction is 0.001. Multiplying by 14.4 sets the fast-burn threshold at 1.44% 5xx errors. Requiring BOTH the 1h and 5m ratios to exceed 1.44% guarantees the incident is genuinely ongoing—as soon as a rollback drops the 5m rate below 1.44%, the alert resolves automatically instead of staying noisy for another hour.',
+                    'Running `promtool test rules slo-rules-test.yaml` in CI proves mathematically that your burn-rate alert fires during a genuine 2% outage (at `t=65m`) and auto-resolves cleanly within 5 minutes of mitigation (`t=70m`)—catching typos, label mismatches, and inverted thresholds before they ever reach production.',
             },
             keyTakeaways: [
-                'Define SLIs as user-facing good/valid event ratios, set internal SLOs tighter than external SLAs, and govern release risk with Error Budgets.',
-                'Aiming for 100% reliability is an anti-pattern: the last 0.01% costs exponentially more and slows product iteration.',
-                'Use multi-window burn-rate alerts (long window AND short window) so critical pages trigger fast, ignore tiny blips, and auto-resolve right after mitigation.',
-                'Run blameless postmortems focused on systemic guardrails and missing automation rather than punishing individual engineers.',
+                'Measure SLIs as `good_events / valid_events` as close to the customer edge as possible; govern release risk with explicit Error Budget Policies.',
+                'Use multi-window, multi-burn-rate alerts (generated consistently via Sloth or Pyrra) and unit-test every alerting rule in CI with `promtool test rules`.',
+                'Separate `critical` pages from `warning` tickets in Alertmanager using severity routing, business-hours mute intervals, and `inhibit_rules`.',
+                'Always wire an always-firing `Watchdog` alert to an external dead-man switch so a broken monitoring pipeline pages you before a real outage does.',
             ],
         },
         {
-            id: 'devsecops-secrets-policy-sbom',
-            title: 'DevSecOps Architecture: Secrets Management, Admission Policies & SBOMs',
-            level: 'intermediate',
+            id: 'scale-cardinality-profiling-incident-command',
+            title: 'Platform Scale: Cardinality Engineering, Exemplars, eBPF Profiling & Blameless Incident Command',
+            level: 'advanced',
             summary:
-                'Eliminate hardcoded credentials with Vault and SOPS, secure container supply chains with Trivy SBOMs and Cosign signatures, and enforce Kubernetes security with Kyverno.',
+                'Scale observability safely across dozens of clusters with Exemplars, long-term TSDBs, zero-code eBPF continuous profiling, telemetry cost governance, Incident Command, and Chaos GameDays.',
             paragraphs: [
-                'DevSecOps shifts security left by embedding automated, version-controlled checks throughout the delivery pipeline rather than running manual security reviews right before production launch. Every commit, container build, Helm chart, and Kubernetes API request passes through deterministic policy gates. When a developer accidentally opens a PR with an exposed API token, a root container, or a critical unpatched OpenSSL CVE, fast CI feedback catches it in seconds—long before an attacker can exploit it in production.',
-                'Secrets management is the highest-leverage DevSecOps control. Native Kubernetes Secrets are only Base64-encoded (trivially decoded by anyone with git or etcd access) and must never be committed in plaintext. Modern teams pair two patterns: HashiCorp Vault issues short-lived, dynamic credentials (such as per-pod PostgreSQL users with automatic TTL revocation) authenticated via Kubernetes ServiceAccount JWT/OIDC tokens and synced through External Secrets Operator or Vault Agent; meanwhile, Mozilla SOPS encrypts only the sensitive values inside GitOps YAML files using Cloud KMS, Vault Transit, or Age keys, keeping YAML structure diffable in pull requests while protecting secrets at rest.',
-                'Securing the software supply chain requires verifying both what is inside your artifacts and what is allowed to run in your cluster. During CI, generate a CycloneDX or SPDX Software Bill of Materials (SBOM) and scan images and IaC manifests with Trivy, then cryptographically sign approved digests using Sigstore Cosign. Finally, deploy a Kubernetes Admission Controller like Kyverno (native YAML policies) or OPA Gatekeeper (Rego) inside the cluster. Every pod creation request hits the validating webhook before scheduling, automatically blocking privileged containers, root UIDs, mutable :latest image tags, and unsigned images.',
+                'At platform scale, observability itself becomes a distributed systems engineering problem. A single unnormalized metric label or verbose debug log rollout can OOMKill Prometheus and blow past cloud telemetry budgets overnight. Defense starts with strict cardinality engineering: enforce route template normalization at instrumentation, attach `sampleLimit` and `metricRelabelings` drop rules on scrape configs, migrate high-fanout latency metrics to Native Histograms, and enable Prometheus Exemplars so every slow histogram bucket carries a live `trace_id` link into Tempo without storing `trace_id` as a metric label. When retention, high availability, or multi-cluster global views outgrow single-node Prometheus, scale horizontally using Grafana Mimir (remote_write microservices with strict per-tenant limits), Thanos (object-storage block shipping, global deduplicating Querier, and Compactor downsampling), or VictoriaMetrics.',
+                'Even with unified Metrics, Logs, and Traces, one blind spot remains: when a trace reveals that a single microservice span took 900ms of pure CPU time, traces cannot tell you whether the bottleneck is JSON reflection, regex backtracking, TLS handshake math, or garbage collection pauses. Continuous Profiling—often called the fourth pillar—fills this gap. Using Linux eBPF (`pyroscope.ebpf` in Grafana Alloy) or lightweight language profilers, teams continuously sample stack traces across the entire production fleet at ~1% CPU overhead, storing flamegraphs in Grafana Pyroscope and correlating them directly to spans (Span Profiles). Diff flamegraphs comparing a healthy baseline against an incident window pinpoint the exact offending function in seconds. Pair continuous profiling with multi-region synthetic monitoring (Blackbox Exporter / k6) to catch external DNS, TLS, and CDN outages even during zero-traffic overnight hours, and enforce telemetry FinOps quotas per team.',
+                'Tools alone never save a production outage—calm operational culture does. During SEV-1/SEV-2 incidents, teams execute the Incident Command System (ICS): the Incident Commander owns coordination and go/no-go decisions without getting buried in terminal logs, the Operations Lead coordinates hands-on mitigation, the Communications Lead publishes clear status updates on a fixed 15–30 minute cadence, and the Scribe captures timestamps and hypotheses. Once service is restored, write a Blameless Postmortem assuming every responder acted rationally given the system state and information available. Focus strictly on systemic defenses—missing canary rollbacks, unguarded schema locks, alert blind spots—track corrective actions to completion, measure and cap repetitive toil below 50% of engineering time, and test both observability and team muscle memory proactively with bounded Chaos GameDays.',
             ],
+            diagram: {
+                title: 'Four-Signal Drill-Down & Long-Term Mimir / Thanos Scale Path',
+                caption:
+                    'Exemplars and Span Profiles connect fleet-wide SLO metrics all the way down to exact CPU flamegraph lines.',
+                ascii: `[1. Metric Spike (Mimir/Thanos)]  checkout p99 latency jumps 120ms -> 940ms
+              |
+              | Click Prometheus Exemplar (trace_id=4bf92f...)
+              v
+[2. Distributed Trace (Tempo)]    Span "ValidateCart" takes 810ms (86% of total)
+        |                                       |
+        | Pivot by trace_id                     | Open Span Profile
+        v                                       v
+[3. Structured Logs (Loki)]       [4. Continuous Profile (Pyroscope eBPF)]
+  "cart_items=480 retry=2"          74% CPU in regex.Compile() inside ValidateCart()`,
+            },
             example: {
-                title: 'Kyverno ClusterPolicy Enforcing Non-Root Workloads & Disallowing :latest',
-                language: 'yaml',
-                code: `apiVersion: kyverno.io/v1
-kind: ClusterPolicy
-metadata:
-    name: baseline-pod-security
-spec:
-    validationFailureAction: Enforce
-    background: true
-    rules:
-        - name: require-non-root-and-no-privesc
-          match:
-              any:
-                  - resources:
-                        kinds: ["Pod"]
-          validate:
-              message: "Containers must set runAsNonRoot: true and allowPrivilegeEscalation: false."
-              pattern:
-                  spec:
-                      containers:
-                          - securityContext:
-                                runAsNonRoot: true
-                                allowPrivilegeEscalation: false
-        - name: disallow-latest-tag
-          match:
-              any:
-                  - resources:
-                        kinds: ["Pod"]
-          validate:
-              message: "Mutable :latest image tags are forbidden; pin an immutable version or digest."
-              pattern:
-                  spec:
-                      containers:
-                          - image: "!*:latest"`,
+                title: 'Auditing Telemetry Cost, Active Series & eBPF Flamegraph Readiness',
+                language: 'bash',
+                code: `# 1. Audit top 10 highest-cardinality metrics & labels via Prometheus TSDB status API
+curl -s http://localhost:9090/api/v1/status/tsdb | jq '{
+  totalSeries: .data.headStats.numSeries,
+  topMetrics: .data.seriesCountByMetricName[:5],
+  topLabels: .data.labelValueCountByLabelName[:5]
+}'
+
+# 2. Verify Prometheus Exemplar storage is returning trace_ids on slow buckets
+curl -s --get 'http://localhost:9090/api/v1/query_exemplars' \\
+  --data-urlencode 'query=http_server_request_duration_seconds_bucket{service="checkout-api"}' \\
+  --data-urlencode 'start=2026-04-12T10:00:00Z' \\
+  --data-urlencode 'end=2026-04-12T10:15:00Z' | jq '.data[0].exemplars[0]'`,
                 walkthrough:
-                    'When validationFailureAction is set to Audit during initial rollout, Kyverno generates PolicyReports showing existing non-compliant workloads without breaking deployments. Once teams remediate violations, switching to Enforce rejects non-compliant Pods synchronously at the Kubernetes API server before kube-scheduler ever runs them.',
+                    'Checking `/api/v1/status/tsdb` gives an instant FinOps and stability scorecard of which metrics and labels consume your TSDB memory budget, while querying `/api/v1/query_exemplars` confirms that latency histogram observations are successfully attaching `trace_id` exemplars for one-click Grafana trace drill-downs.',
             },
             keyTakeaways: [
-                'Base64 in Kubernetes Secrets is encoding, not encryption—use HashiCorp Vault for dynamic leased secrets and SOPS with KMS/Vault Transit for GitOps manifests.',
-                'Generate CycloneDX or SPDX SBOMs during CI builds so you can answer "which production images contain CVE-XXXX?" in seconds without rebuilding.',
-                'Scan containers and IaC in CI with Trivy, sign immutable image digests with Cosign, and verify them at admission time.',
-                'Roll out Kyverno or OPA Gatekeeper policies in Audit mode first to surface drift, then flip to Enforce to guarantee runtime compliance.',
+                'Use Prometheus Exemplars to bridge low-cardinality metrics to high-cardinality Tempo traces without ever adding `trace_id` as a metric label.',
+                'Scale long-term multi-cluster metrics with Grafana Mimir, Thanos, or VictoriaMetrics while enforcing per-tenant series and ingestion quotas.',
+                'Deploy low-overhead eBPF continuous profiling (Pyroscope) to turn mysterious CPU and memory spikes into actionable function-level diff flamegraphs.',
+                'Run SEV-1 outages with clear Incident Command roles, write blameless postmortems targeting systemic defenses, eliminate repetitive toil, and validate everything via Chaos GameDays.',
             ],
         },
     ],
     commandCheatsheet: [
         {
-            id: 'promql-histogram-p99',
+            id: 'cmd-curl-metrics-inspect',
             command:
-                'histogram_quantile(0.99, sum by (le, service) (rate(http_request_duration_seconds_bucket{env="prod"}[5m])))',
-            category: 'PromQL & Metrics',
+                'curl -s http://localhost:8080/metrics | grep -E "^(http_server_request_duration_seconds|process_resident_memory_bytes)" | head -n 20',
+            category: 'Prometheus & PromQL',
             level: 'beginner',
             description:
-                'Computes the true fleet-wide 99th-percentile HTTP latency per service from classic Prometheus histogram buckets over a 5-minute rolling window.',
+                'Inspects raw Prometheus exposition format directly from a running service to verify metric names, label cardinality, and histogram bucket boundaries.',
+            flags: [
+                {
+                    flag: '-s',
+                    meaning: 'Silences curl progress bars so output pipes cleanly into grep or awk.',
+                },
+                {
+                    flag: 'grep -E "^(...)"',
+                    meaning: 'Filters non-comment metric series matching specific prefixes.',
+                },
+            ],
+            exampleOutput: `http_server_request_duration_seconds_bucket{route="/v1/orders/:id",le="0.1"} 4120
+http_server_request_duration_seconds_bucket{route="/v1/orders/:id",le="0.5"} 4890
+http_server_request_duration_seconds_bucket{route="/v1/orders/:id",le="+Inf"} 4912
+process_resident_memory_bytes 1.42815232e+08`,
+            whenToUse:
+                'Run before onboarding a new service to Prometheus to confirm route templates are normalized and bucket boundaries match your latency SLO.',
+        },
+        {
+            id: 'cmd-promtool-check-config',
+            command: 'promtool check config /etc/prometheus/prometheus.yml',
+            category: 'Prometheus & PromQL',
+            level: 'beginner',
+            description:
+                'Validates Prometheus configuration syntax, relabeling regular expressions, and referenced rule files offline before reloading a live server.',
+            flags: [
+                {
+                    flag: 'check config',
+                    meaning: 'Parses main config plus every file listed under rule_files and reports schema or PromQL syntax errors.',
+                },
+            ],
+            exampleOutput: `Checking /etc/prometheus/prometheus.yml
+  SUCCESS: 3 rule files found
+Checking /etc/prometheus/rules/checkout-slo-rules.yaml
+  SUCCESS: 11 rules found`,
+            whenToUse:
+                'Run locally and in every GitOps CI check before merging Prometheus scrape or rule updates.',
+        },
+        {
+            id: 'cmd-promql-histogram-p99',
+            command:
+                'histogram_quantile(0.99, sum by (le, service) (rate(http_server_request_duration_seconds_bucket{env="prod"}[5m])))',
+            category: 'Prometheus & PromQL',
+            level: 'beginner',
+            description:
+                'Calculates fleet-wide 99th-percentile HTTP latency per microservice from classic Prometheus histogram buckets over a 5-minute window.',
             flags: [
                 {
                     flag: '0.99',
-                    meaning: 'Target quantile (0.50 = median, 0.95 = p95, 0.99 = p99).',
+                    meaning: 'Target quantile (0.50 = p50 median, 0.95 = p95, 0.99 = p99).',
                 },
                 {
                     flag: 'sum by (le, service)',
-                    meaning:
-                        'Aggregates bucket counters across all pods while preserving the mandatory le (less-than-or-equal) bucket boundary label.',
+                    meaning: 'Aggregates cumulative bucket counts across all pods while keeping the mandatory le bucket label.',
                 },
                 {
                     flag: 'rate(...[5m])',
-                    meaning:
-                        'Converts cumulative bucket counters into per-second rates while automatically compensating for pod restarts.',
+                    meaning: 'Computes per-second bucket increments while automatically handling pod counter resets.',
                 },
             ],
-            exampleOutput: `{service="api-gateway"}   0.142
-{service="checkout"}      0.487
-{service="payments"}      0.219`,
+            exampleOutput: `{service="api-gateway"}   0.138
+{service="checkout-api"}  0.462
+{service="payments-api"}  0.209`,
             whenToUse:
-                'Use on RED dashboards and latency SLO queries whenever tracking tail latency across replicated pods.',
+                'Use on every RED service dashboard and latency SLO recording rule to monitor tail performance accurately.',
         },
         {
-            id: 'promql-error-rate-ratio',
+            id: 'cmd-logcli-triage-query',
             command:
-                'sum by (service) (rate(http_requests_total{status=~"5.."}[5m])) / sum by (service) (rate(http_requests_total[5m])) * 100',
-            category: 'PromQL & Metrics',
+                'logcli query \'{namespace="payments", service="checkout-api"} |= "timeout" | json | status >= 500 | line_format "{{.trace_id}} {{.status}} {{.msg}}"\' --since=30m --limit=20',
+            category: 'Logging & Loki',
             level: 'beginner',
             description:
-                'Calculates the 5xx server error percentage per microservice over the last 5 minutes as an availability SLI.',
+                'Queries Grafana Loki from the CLI using indexed labels and a fast substring pre-filter before JSON parsing to pull failing trace IDs.',
             flags: [
                 {
-                    flag: 'status=~"5.."',
-                    meaning: 'Regex label matcher selecting all 5xx HTTP status codes.',
-                },
-                {
-                    flag: 'sum by (service)',
-                    meaning:
-                        'Aligns numerator and denominator label sets so PromQL vector division matches each service cleanly.',
-                },
-                {
-                    flag: '* 100',
-                    meaning: 'Converts the raw 0..1 error ratio into a human-readable percentage.',
-                },
-            ],
-            exampleOutput: `{service="api-gateway"}   0.04
-{service="checkout"}      1.82
-{service="inventory"}     0.00`,
-            whenToUse:
-                'Use immediately during incident triage to spot which downstream service is spiking server errors after a deployment.',
-        },
-        {
-            id: 'promql-cardinality-audit',
-            command: 'topk(10, count by (__name__) ({__name__=~".+"}))',
-            category: 'PromQL & Metrics',
-            level: 'intermediate',
-            description:
-                'Identifies the top 10 highest-cardinality metric names in Prometheus TSDB to diagnose memory pressure and label explosions.',
-            flags: [
-                {
-                    flag: 'topk(10, ...)',
-                    meaning: 'Returns only the 10 largest series counts.',
-                },
-                {
-                    flag: 'count by (__name__)',
-                    meaning:
-                        'Counts active time series grouped by the internal Prometheus metric name label.',
-                },
-                {
-                    flag: '{__name__=~".+"}',
-                    meaning: 'Selects all active series currently loaded in the TSDB.',
-                },
-            ],
-            exampleOutput: `{__name__="http_request_duration_seconds_bucket"}   184320
-{__name__="grpc_server_handled_total"}               42150
-{__name__="container_network_receive_bytes_total"}   19840`,
-            whenToUse:
-                'Run when Prometheus RAM usage climbs unexpectedly, scrape durations slow down, or after onboarding a newly instrumented microservice.',
-        },
-        {
-            id: 'loki-logcli-query',
-            command:
-                'logcli query \'{namespace="prod", app="checkout"} |= "ERROR" | json | status >= 500 | line_format "{{.trace_id}} {{.status}} {{.msg}}"\' --since=30m --limit=20',
-            category: 'Loki & OTel',
-            level: 'beginner',
-            description:
-                'Queries Grafana Loki from the CLI, filtering by indexed labels and raw text before parsing JSON fields and extracting trace IDs.',
-            flags: [
-                {
-                    flag: '|= "ERROR"',
-                    meaning:
-                        'Fast raw-string line filter executed before JSON parsing to drastically reduce scan cost.',
+                    flag: '|= "timeout"',
+                    meaning: 'Fast raw-string line filter executed prior to JSON parsing to cut query latency.',
                 },
                 {
                     flag: '| json | status >= 500',
-                    meaning: 'Parses structured JSON log payloads and filters numerically on status.',
+                    meaning: 'Parses structured JSON log payloads and filters numerically on HTTP status.',
                 },
                 {
                     flag: '--since=30m --limit=20',
-                    meaning: 'Restricts the search window to the last 30 minutes and returns at most 20 lines.',
+                    meaning: 'Restricts lookback window to 30 minutes and caps returned lines at 20.',
                 },
             ],
-            exampleOutput: `2026-03-30T14:21:08Z {app="checkout",namespace="prod"} 4bf92f3577b34da6a3ce929d0e0e4736 503 upstream payments timeout
-2026-03-30T14:21:11Z {app="checkout",namespace="prod"} 9c18a4d20f7e41b983c210e9a54d2b11 500 db connection pool exhausted`,
+            exampleOutput: `2026-04-12T10:14:22Z {namespace="payments",service="checkout-api"} 4bf92f3577b34da6a3ce929d0e0e4736 503 upstream payment gateway timeout
+2026-04-12T10:14:25Z {namespace="payments",service="checkout-api"} 8d12a7e49c0142f3b5a6901e2f3d8a90 500 db pool exhausted`,
             whenToUse:
-                'Use during incident response to pull correlated trace_ids directly from failing production logs and jump into Tempo.',
+                'Use during incident triage to extract exact error messages and correlated `trace_id` values directly from Loki.',
         },
         {
-            id: 'otel-traceparent-curl',
-            command:
-                'curl -i -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" https://api.prod.internal/v1/checkout',
-            category: 'Loki & OTel',
+            id: 'cmd-promtool-test-rules',
+            command: 'promtool test rules observability/slo/slo-rules-test.yaml',
+            category: 'Alerting & SRE',
             level: 'intermediate',
             description:
-                'Sends a synthetic HTTP request carrying a sampled W3C traceparent header to verify end-to-end OpenTelemetry context propagation.',
+                'Executes deterministic unit tests against Prometheus recording and SLO burn-rate alerting rules using synthetic time-series fixtures.',
+            flags: [
+                {
+                    flag: 'test rules <file>',
+                    meaning: 'Evaluates synthetic series minute-by-minute and asserts exact expected alert firing and resolution states.',
+                },
+            ],
+            exampleOutput: `Unit Testing:  observability/slo/slo-rules-test.yaml
+  SUCCESS`,
+            whenToUse:
+                'Run in CI on every pull request modifying `PrometheusRule` files to guarantee burn-rate math fires and auto-resolves as designed.',
+        },
+        {
+            id: 'cmd-amtool-routes-test',
+            command:
+                'amtool config routes test --config.file=alertmanager.yaml --tree severity=critical team=payments service=checkout-api',
+            category: 'Alerting & SRE',
+            level: 'intermediate',
+            description:
+                'Simulates Alertmanager route matching offline for a given alert label set and displays the exact target receiver.',
+            flags: [
+                {
+                    flag: '--config.file',
+                    meaning: 'Path to the local alertmanager.yaml configuration file under test.',
+                },
+                {
+                    flag: '--tree',
+                    meaning: 'Prints the routing tree visually alongside the matched receiver.',
+                },
+            ],
+            exampleOutput: `Routing tree:
+└── default-route  receiver: default-slack-triage
+    ├── {alertname="Watchdog"}  receiver: deadmans-snitch
+    └── {severity="critical",team="payments"}  receiver: pagerduty-payments
+
+Matching receivers:
+pagerduty-payments`,
+            whenToUse:
+                'Run whenever changing Alertmanager routing trees, matchers, or team escalation receivers to prevent silently misrouted pages.',
+        },
+        {
+            id: 'cmd-amtool-silence-add',
+            command:
+                'amtool --alertmanager.url=http://localhost:9093 silence add alertname="CheckoutErrorBudgetSlowBurn" service="checkout-api" --duration=2h --author="oncall" --comment="Planned DB index maintenance (CHG-4821)"',
+            category: 'Alerting & SRE',
+            level: 'intermediate',
+            description:
+                'Creates a time-boxed, auditable Alertmanager silence with an explicit author and change-ticket justification during planned maintenance.',
+            flags: [
+                {
+                    flag: '--duration=2h',
+                    meaning: 'Automatically expires the silence after 2 hours so alerts are never forgotten muted.',
+                },
+                {
+                    flag: '--author / --comment',
+                    meaning: 'Records who silenced the alert and links to the incident or change ticket.',
+                },
+            ],
+            exampleOutput: `8f7e4b2c-91a3-4d6e-b2c1-09a8f7e6d5c4`,
+            whenToUse:
+                'Use during planned maintenance windows or active known incidents to suppress duplicate notifications without editing alert rules.',
+        },
+        {
+            id: 'cmd-otel-traceparent-canary',
+            command:
+                'curl -i -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" https://api.prod.internal/v1/checkout',
+            category: 'OpenTelemetry & Tracing',
+            level: 'intermediate',
+            description:
+                'Injects a known, sampled W3C `traceparent` header into a live request to verify end-to-end trace propagation across proxies, microservices, and logs.',
             flags: [
                 {
                     flag: '-i',
-                    meaning: 'Displays response headers alongside the body to verify echoed trace/request headers.',
+                    meaning: 'Prints HTTP response headers alongside body to inspect echoed trace correlation headers.',
                 },
                 {
-                    flag: '00-...-01',
-                    meaning:
-                        'W3C Trace Context format: version (00), 32-hex Trace ID, 16-hex Parent Span ID, and sampled flag (01).',
+                    flag: '00-<32hex>-<16hex>-01',
+                    meaning: 'W3C Trace Context format: version 00, 128-bit Trace ID, 64-bit Parent Span ID, and sampled flag 01.',
                 },
             ],
             exampleOutput: `HTTP/2 200
 content-type: application/json
 x-trace-id: 4bf92f3577b34da6a3ce929d0e0e4736
 
-{"orderId":"ord_99182","status":"confirmed"}`,
+{"order_id":"ord_99182","status":"confirmed"}`,
             whenToUse:
-                'Use when debugging broken distributed traces to prove whether an ingress proxy, service mesh, or SDK is stripping W3C traceparent headers.',
+                'Use when troubleshooting missing child spans or verifying that an ingress proxy or mesh preserves W3C trace context.',
         },
         {
-            id: 'vault-dynamic-db-creds',
-            command: 'vault read database/creds/app-readonly',
-            category: 'Secrets & Vault',
-            level: 'intermediate',
-            description:
-                'Generates a unique, short-lived database username and password from HashiCorp Vault with automatic lease expiration.',
-            flags: [
-                {
-                    flag: 'database/creds/app-readonly',
-                    meaning:
-                        'Vault dynamic database secrets engine path bound to a least-privilege SQL role.',
-                },
-            ],
-            exampleOutput: `Key                Value
----                -----
-lease_id           database/creds/app-readonly/f8a2b1c9-41de-7f9a
-lease_duration     1h
-lease_renewable    true
-password           A1b-9xPq2Lm7VzR4kN8w
-username           v-oidc-app-read-k9x2p1-1774880400`,
-            whenToUse:
-                'Use instead of shared static database accounts so every pod or engineer gets auditable credentials that self-revoke automatically.',
-        },
-        {
-            id: 'sops-encrypt-vault-transit',
+            id: 'cmd-prometheus-tsdb-cardinality-audit',
             command:
-                'sops --encrypt --in-place --hc-vault-transit https://vault.internal:8200/v1/transit/keys/gitops-sops secrets.prod.yaml',
-            category: 'Secrets & Vault',
-            level: 'beginner',
+                'curl -s http://localhost:9090/api/v1/status/tsdb | jq ".data | {headSeries: .headStats.numSeries, topMetrics: .seriesCountByMetricName[:5], topLabels: .labelValueCountByLabelName[:5]}"',
+            category: 'Scale & Cardinality',
+            level: 'advanced',
             description:
-                'Encrypts YAML secret values in place using Mozilla SOPS backed by HashiCorp Vault Transit KMS so the file is safe to commit to Git.',
+                'Queries the Prometheus TSDB status API to surface exact active head series counts, highest-cardinality metric names, and offending label keys.',
             flags: [
                 {
-                    flag: '--encrypt --in-place',
-                    meaning: 'Encrypts only secret values while preserving YAML keys and overwriting the file safely.',
+                    flag: '/api/v1/status/tsdb',
+                    meaning: 'Native Prometheus endpoint exposing live TSDB head block cardinality diagnostics without running heavy PromQL.',
                 },
                 {
-                    flag: '--hc-vault-transit',
-                    meaning: 'Uses a central Vault Transit encryption key rather than storing raw PGP keys on laptops.',
+                    flag: 'jq ...',
+                    meaning: 'Extracts the top 5 highest-cardinality metrics and labels for rapid triage.',
                 },
             ],
-            exampleOutput: `stringData:
-  db_password: ENC[AES256_GCM,data:9kLmX7qP...,iv:a1b2c3...,tag:9z8y7x...,type:str]
-sops:
-  hc_vault:
-    - vault_address: https://vault.internal:8200
-      engine_path: transit
-      key_name: gitops-sops`,
+            exampleOutput: `{
+  "headSeries": 642180,
+  "topMetrics": [
+    {"name": "http_server_request_duration_seconds_bucket", "value": 184320},
+    {"name": "grpc_server_handled_total", "value": 41200}
+  ],
+  "topLabels": [
+    {"name": "pod", "value": 1420},
+    {"name": "route", "value": 98}
+  ]
+}`,
             whenToUse:
-                'Use in GitOps repositories (Argo CD / Flux) whenever Kubernetes manifests must hold encrypted configuration alongside application code.',
+                'Run immediately when Prometheus memory spikes, WAL replay slows down, or during monthly telemetry cost governance audits.',
         },
         {
-            id: 'trivy-image-gate-sbom',
+            id: 'cmd-otelcol-validate-metrics',
             command:
-                'trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 registry.internal/checkout:v2.4.1',
-            category: 'Security & Policy',
-            level: 'beginner',
+                'otelcol-contrib validate --config=/etc/otel/collector-gateway-config.yaml && curl -s http://localhost:8888/metrics | grep -E "otelcol_(processor_refused|exporter_send_failed)_spans"',
+            category: 'OpenTelemetry & Tracing',
+            level: 'advanced',
             description:
-                'Scans a container image for OS and language package vulnerabilities and fails the CI pipeline if actionable High or Critical CVEs exist.',
+                'Validates OpenTelemetry Collector pipeline syntax offline and inspects internal Collector health metrics for dropped or refused spans.',
             flags: [
                 {
-                    flag: '--severity HIGH,CRITICAL',
-                    meaning: 'Limits reported findings to high-impact severities to avoid noisy low-risk build failures.',
+                    flag: 'validate --config=...',
+                    meaning: 'Verifies receiver, processor, exporter, and pipeline references before deploying Collector updates.',
                 },
                 {
-                    flag: '--ignore-unfixed',
-                    meaning: 'Skips CVEs that have no upstream vendor patch yet so builds fail only on actionable fixes.',
-                },
-                {
-                    flag: '--exit-code 1',
-                    meaning: 'Returns a non-zero exit code when matching vulnerabilities are detected, blocking CI promotion.',
+                    flag: ':8888/metrics',
+                    meaning: 'Internal Collector self-telemetry endpoint exposing queue saturation, memory limiter refusals, and export failures.',
                 },
             ],
-            exampleOutput: `registry.internal/checkout:v2.4.1 (debian 12.9)
-Total: 2 (HIGH: 1, CRITICAL: 1)
-
-+---------+---------------+----------+-------------------+---------------+
-| LIBRARY | VULNERABILITY | SEVERITY | INSTALLED VERSION | FIXED VERSION |
-+---------+---------------+----------+-------------------+---------------+
-| openssl | CVE-2026-1102 | CRITICAL | 3.0.13-1          | 3.0.16-1      |
-| stdlib  | CVE-2025-4991 | HIGH     | 1.23.4            | 1.23.7        |
-+---------+---------------+----------+-------------------+---------------+`,
+            exampleOutput: `otelcol_processor_refused_spans{processor="memory_limiter"} 0
+otelcol_exporter_send_failed_spans{exporter="otlp/tempo"} 0`,
             whenToUse:
-                'Run as a mandatory CI build gate right before pushing images to production registries (pair with --format cyclonedx --output sbom.json to archive SBOMs).',
+                'Use in CI validation and during high-traffic load tests to prove the Collector pipeline is not silently dropping telemetry.',
         },
         {
-            id: 'kyverno-cli-apply',
+            id: 'cmd-prometheus-exemplars-query',
             command:
-                'kyverno apply policies/baseline-pod-security.yaml --resource manifests/checkout-deploy.yaml',
-            category: 'Security & Policy',
-            level: 'intermediate',
+                'curl -s --get "http://localhost:9090/api/v1/query_exemplars" --data-urlencode \'query=http_server_request_duration_seconds_bucket{service="checkout-api"}\' --data-urlencode "start=$(date -u -d \'10 minutes ago\' +%Y-%m-%dT%H:%M:%SZ)" --data-urlencode "end=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | jq ".data[0].exemplars[:2]"',
+            category: 'Scale & Cardinality',
+            level: 'advanced',
             description:
-                'Evaluates a Kubernetes Kyverno ClusterPolicy locally against deployment manifests in CI before anything is submitted to a live cluster.',
+                'Queries the Prometheus Exemplars API to confirm latency histogram observations carry attached `trace_id` references for Tempo correlation.',
             flags: [
                 {
-                    flag: 'apply <policy>',
-                    meaning: 'Dry-runs validation, mutation, or generation rules offline without needing cluster credentials.',
+                    flag: '/api/v1/query_exemplars',
+                    meaning: 'Prometheus HTTP endpoint returning stored exemplars matching a metric selector over a time range.',
                 },
                 {
-                    flag: '--resource <manifest>',
-                    meaning: 'Path to the Kubernetes YAML file or directory of manifests to validate.',
+                    flag: '--data-urlencode',
+                    meaning: 'Safely URL-encodes PromQL selectors and ISO-8601 timestamps.',
                 },
             ],
-            exampleOutput: `Applying 2 policy rule(s) to 1 resource(s)...
-
-policy baseline-pod-security -> resource prod/Deployment/checkout failed:
-1. require-non-root-and-no-privesc: validation error: Containers must set runAsNonRoot: true and allowPrivilegeEscalation: false.
-
-pass: 1, fail: 1, warn: 0, error: 0, skip: 0`,
+            exampleOutput: `[
+  {
+    "labels": { "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736" },
+    "value": "0.842",
+    "timestamp": 1775988862.418
+  }
+]`,
             whenToUse:
-                'Run in pull-request CI pipelines so developers fix Kubernetes security policy violations before Argo CD or kubectl hits the admission webhook.',
+                'Use when setting up Grafana metric-to-trace correlation to verify OpenMetrics scraping and `--enable-feature=exemplar-storage` are active.',
+        },
+        {
+            id: 'cmd-grafana-dashboard-export-gitops',
+            command:
+                'curl -s -H "Authorization: Bearer $GRAFANA_SA_TOKEN" "https://grafana.prod.internal/api/dashboards/uid/checkout-red-v1" | jq ".dashboard | del(.id, .version)" > dashboards/checkout-red.json',
+            category: 'Dashboards & Governance',
+            level: 'advanced',
+            description:
+                'Exports a Grafana dashboard via a scoped ServiceAccount token, stripping instance-specific IDs so it commits cleanly as GitOps Dashboard-as-Code.',
+            flags: [
+                {
+                    flag: 'Authorization: Bearer ...',
+                    meaning: 'Authenticates using a least-privilege Grafana ServiceAccount token rather than admin credentials.',
+                },
+                {
+                    flag: 'del(.id, .version)',
+                    meaning: 'Removes environment-specific database IDs so the JSON imports cleanly across dev, staging, and prod clusters.',
+                },
+            ],
+            exampleOutput: `Saved clean dashboard JSON to dashboards/checkout-red.json (uid="checkout-red-v1", panels=14)`,
+            whenToUse:
+                'Use when codifying hand-tuned incident dashboards into version-controlled GitOps ConfigMaps or Terraform Grafana providers.',
         },
     ],
     comparisons: [
         {
-            title: 'Metrics vs. Logs vs. Traces',
-            columns: ['Metrics (Prometheus)', 'Logs (Loki)', 'Traces (Tempo / OTel)'],
+            title: 'Metrics vs. Structured Logs vs. Distributed Traces',
+            columns: ['Metrics (Prometheus / Mimir)', 'Structured Logs (Loki)', 'Distributed Traces (Tempo / OTel)'],
             rows: [
                 [
-                    'Answers WHAT is hurting (error spikes, saturation, p99 trends)',
-                    'Answers WHY a specific event failed (stack traces, validation errors)',
-                    'Answers WHERE time went across downstream service hops',
+                    'Answers WHAT is degraded (error spikes, saturation, p99 latency trends)',
+                    'Answers WHY a specific operation failed (stack traces, error details, payloads)',
+                    'Answers WHERE latency, retries, or failures occurred across service hops',
                 ],
                 [
-                    'Compact numeric time series stored in TSDB blocks',
-                    'Indexed metadata labels pointing to compressed raw log chunks',
-                    'Directed tree of parent-child spans linked by a 128-bit Trace ID',
+                    'Compact numeric time series stored in TSDB blocks & object storage',
+                    'Low-cardinality stream label index pointing to compressed raw log chunks',
+                    'Causal DAG of parent-child spans linked by a 128-bit W3C Trace ID',
                 ],
                 [
-                    'Cost driven by label cardinality (unique time series count)',
-                    'Cost driven by raw log volume and label index churn',
-                    'Cost driven by trace sampling rate and span count per request',
+                    'Primary cost driver: label cardinality (active unique time series)',
+                    'Primary cost driver: ingestion GB/day and stream index churn',
+                    'Primary cost driver: trace sampling percentage and spans per request',
                 ],
                 [
-                    'Best for SLOs, multi-window burn-rate alerts, and long-term capacity',
-                    'Best for forensic debugging, audit trails, and exact error payloads',
-                    'Best for hunting N+1 queries, retry storms, and cross-service latency',
+                    'Best for SLOs, multi-window burn-rate alerts, and long-term capacity planning',
+                    'Best for forensic triage, audit trails, and rich application error context',
+                    'Best for isolating N+1 DB queries, retry storms, and cross-service bottlenecks',
                 ],
                 [
-                    'Correlates via Prometheus Exemplars attached to histogram buckets',
-                    'Correlates via trace_id field embedded in structured JSON logs',
-                    'Correlates via W3C traceparent HTTP/gRPC propagation headers',
+                    'Correlates via Prometheus Exemplars attached to latency histograms',
+                    'Correlates via `trace_id` and `span_id` embedded inside JSON log bodies',
+                    'Correlates via W3C `traceparent` headers and Span Profiles (Pyroscope)',
                 ],
             ],
         },
         {
-            title: 'Static Threshold Alerts vs. Multi-Window SLO Burn-Rate Alerts',
-            columns: [
-                'Dimension',
-                'Static Threshold Alerts',
-                'Multi-Window Burn-Rate Alerts',
+            title: 'Head-Based Trace Sampling vs. Tail-Based Trace Sampling',
+            columns: ['Dimension', 'Head-Based Sampling', 'Tail-Based Sampling'],
+            rows: [
+                [
+                    'Where decision happens',
+                    'At the very start of the request (edge/gateway SDK) before outcome is known',
+                    'At the OpenTelemetry Collector Gateway after all spans complete (`decision_wait`)',
+                ],
+                [
+                    'Error & p99 latency capture',
+                    'Probabilistic only — 1% sampling drops 99% of rare production errors',
+                    'Deterministic — retains 100% of error traces and >500ms slow traces',
+                ],
+                [
+                    'Infrastructure complexity',
+                    'Very low — completely stateless, zero buffering memory required',
+                    'Higher — requires Collector RAM buffers and `loadbalancing` by `traceID`',
+                ],
+                [
+                    'Latency before trace is queryable',
+                    'Near-instant as spans export immediately',
+                    'Delayed by `decision_wait` (typically 10–30 seconds)',
+                ],
+                [
+                    'Best operational fit',
+                    'Extreme ultra-high-throughput edges (>1M RPS) or initial simple rollouts',
+                    'Production microservices where every error and tail-latency spike matters',
+                ],
             ],
+        },
+        {
+            title: 'Cause-Based Static Threshold Alerts vs. Symptom-Based SLO Burn-Rate Alerts',
+            columns: ['Dimension', 'Cause-Based Static Alerts', 'Symptom-Based SLO Burn-Rate Alerts'],
             rows: [
                 [
                     'Trigger condition',
-                    'Fixed limit such as CPU > 80% or 5xx > 1% for 5m',
-                    'Budget burn rate > 14.4x across BOTH long (1h) and short (5m) windows',
+                    'Fixed infrastructure threshold (e.g., CPU > 85% or single pod restart)',
+                    'Error budget burn > 14.4x across BOTH long (1h) and short (5m) windows',
                 ],
                 [
                     'Customer-impact alignment',
-                    'Low — frequently pages even when users experience zero errors',
-                    'High — directly tracks user-facing availability and latency SLIs',
+                    'Low — frequently wakes on-call when users experience zero degradation',
+                    'High — directly tracks user-perceived availability and latency SLIs',
                 ],
                 [
-                    'Alert noise & reset speed',
-                    'Flaps on transient bursts or lingers long after recovery',
-                    'Filters brief blips via long window; resolves rapidly via short window',
+                    'Flapping & auto-resolution',
+                    'Pages on brief harmless bursts or lingers long after recovery',
+                    'Long window ignores transient blips; short window resolves minutes after fix',
                 ],
                 [
-                    'Severity routing',
-                    'Subjective per-team guesswork on page vs. ticket thresholds',
-                    'Quantitative: fast/moderate burn = Page; slow burn = Ticket',
+                    'Severity classification',
+                    'Subjective guesswork per team on what warrants a 3 AM page vs. ticket',
+                    'Quantitative: fast/moderate burn = Page; slow burn = Business-hours Ticket',
                 ],
                 [
-                    'Scaling with traffic growth',
-                    'Breaks as traffic scales and requires constant manual tuning',
-                    'Ratio-based math adapts automatically from 10 RPS to 100k RPS',
+                    'Role during an incident',
+                    'Keep on USE diagnostic dashboards to explain WHY once paged',
+                    'Primary paging trigger telling responders THAT customers are impacted',
                 ],
             ],
         },
@@ -610,35 +763,43 @@ pass: 1, fail: 1, warn: 0, error: 0, skip: 0`,
     commonPitfalls: [
         {
             mistake:
-                'Putting high-cardinality values like user_id, trace_id, IP addresses, or raw URL paths (/orders/94821) into Prometheus or Loki labels.',
+                'Putting high-cardinality identifiers (`user_id`, `trace_id`, `client_ip`, or raw URL paths like `/v1/orders/948271`) into Prometheus metric labels or Loki stream labels.',
             whyItHappens:
-                'Engineers treat metric and log labels like SQL columns so they can slice dashboards by any customer or request ID.',
+                'Engineers treat metric and log labels like relational database columns so they can slice graphs by any customer or request ID.',
             betterPractice:
-                'Normalize URLs into bounded route templates (/orders/:id), keep high-cardinality IDs inside structured JSON log bodies or OpenTelemetry span attributes, and audit Prometheus series growth regularly with topk(10, count by (__name__)).',
+                'Normalize URLs to bounded route templates (`/v1/orders/:id`), enforce `sampleLimit` and `metricRelabelings` guardrails, keep high-cardinality IDs strictly inside structured JSON log payloads or OpenTelemetry span attributes, and connect metrics to traces via Exemplars.',
         },
         {
             mistake:
-                'Paging on-call engineers for infrastructure causes like CPU > 80% or pod restarts instead of user-facing symptoms.',
+                'Paging on-call engineers on static infrastructure causes (CPU > 80%, memory > 85%, individual pod restarts) instead of user-facing symptoms.',
             whyItHappens:
-                'Infrastructure metrics are easy to collect out of the box, so teams wire alerts to node CPU and memory before defining service SLIs.',
+                'Host and container metrics come pre-built with default dashboards, so teams wire alerts to them before defining service SLIs and SLOs.',
             betterPractice:
-                'Page humans only on imminent or active user pain using SLO burn-rate alerts; keep USE metrics (CPU, memory, disk saturation) on diagnostic dashboards so responders can find the cause once paged.',
+                'Page humans exclusively on active or imminent customer impact via multi-window SLO burn-rate alerts (plus unrecoverable hard failures), attach a tested `runbook_url` to every page, and keep USE infrastructure metrics on drill-down dashboards for root-cause investigation.',
         },
         {
             mistake:
-                'Averaging pre-computed percentiles like avg(p99_latency) across pods, endpoints, or regions.',
+                'Averaging pre-computed percentiles like `avg(service_latency_p99)` across pods, availability zones, or endpoints.',
             whyItHappens:
-                'Taking the average of an already-exported p99 gauge looks intuitive and renders a smooth line in Grafana.',
+                'Averaging an exported p99 gauge produces a clean-looking Grafana line and feels intuitively close to global latency.',
             betterPractice:
-                'Percentiles are mathematically non-additive—an average of p99s hides extreme outliers on hot shards. Always export raw Prometheus histograms, sum the _bucket counters across pods with sum by (le) (or use Native Histograms), and compute histogram_quantile() last.',
+                'Percentiles are mathematically non-additive—averaging p99 values hides severe outages on hot shards or low-traffic endpoints. Always sum raw classic `_bucket` series with `sum by (le, ...)` before calling `histogram_quantile()`, or use Prometheus Native Histograms.',
         },
         {
             mistake:
-                'Committing Base64-encoded Kubernetes Secrets to Git or running Kyverno/OPA policies permanently in Audit mode.',
+                'Deploying multiple OpenTelemetry Collector tail-sampling gateway pods behind a standard round-robin Kubernetes ClusterIP Service.',
             whyItHappens:
-                'Teams assume Base64 obscures secrets in private repos and leave admission controllers in Audit mode out of fear of breaking deployments.',
+                'Standard stateless microservices scale cleanly behind a ClusterIP Service, so engineers assume Collector gateways behave identically.',
             betterPractice:
-                'Encrypt GitOps secrets with SOPS + KMS/Vault Transit or inject dynamic Vault credentials via External Secrets Operator, and enforce a clear timeline to move Kyverno policies from Audit to Enforce after remediating existing violations.',
+                'Tail-based sampling is stateful per trace: place an agent or routing tier running the `loadbalancing` exporter configured with `routing_key: traceID` ahead of a headless Gateway StatefulSet so 100% of spans belonging to a trace reach the exact same sampling node.',
+        },
+        {
+            mistake:
+                'Treating postmortems as blame exercises or letting corrective action items rot untracked while alert noise and repetitive toil keep growing.',
+            whyItHappens:
+                'Under pressure after a high-visibility outage, organizations default to asking "who ran the command?" and rush back to feature work once the fire is out.',
+            betterPractice:
+                'Run strictly blameless postmortems focused on systemic guardrails, assign an owner and due date to every high-priority remediation item, run a monthly alert-hygiene review to delete noisy alerts, and track toil explicitly so engineering teams automate recurring operational pain.',
         },
     ],
 };

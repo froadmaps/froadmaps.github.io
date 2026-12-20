@@ -3,98 +3,133 @@ import type { RoadmapDefinition, RoadmapTopic } from '../../types/roadmap';
 import { cicdGitopsExplanation } from './explanations/cicdGitops';
 import { cloudArchitectureExplanation } from './explanations/cloudArchitecture';
 import { containersDockerExplanation } from './explanations/containersDocker';
+import { databasesStorageExplanation } from './explanations/databasesStorage';
+import { devopsFoundationsExplanation } from './explanations/devopsFoundations';
 import { gitScriptingExplanation } from './explanations/gitScripting';
 import { iacConfigExplanation } from './explanations/iacConfig';
 import { kubernetesExplanation } from './explanations/kubernetes';
 import { linuxOsExplanation } from './explanations/linuxOs';
 import { networkingDnsExplanation } from './explanations/networkingDns';
 import { observabilityDevsecopsExplanation } from './explanations/observabilityDevsecops';
-import { CAPSTONE_BLUEPRINT, JUNIOR_VS_MIDDLE_MATRIX } from './overview';
+import { platformDistributedExplanation } from './explanations/platformDistributed';
+import { securityDevsecopsExplanation } from './explanations/securityDevsecops';
+import { CAPSTONE_BLUEPRINT, COMPLEXITY_PROGRESSION_MATRIX } from './overview';
 import { cicdGitopsTopic } from './topics/cicdGitops';
 import { cloudArchitectureTopic } from './topics/cloudArchitecture';
 import { containersDockerTopic } from './topics/containersDocker';
+import { databasesStorageTopic } from './topics/databasesStorage';
+import { devopsFoundationsTopic } from './topics/devopsFoundations';
 import { gitScriptingTopic } from './topics/gitScripting';
 import { iacConfigTopic } from './topics/iacConfig';
 import { kubernetesTopic } from './topics/kubernetes';
 import { linuxOsTopic } from './topics/linuxOs';
 import { networkingDnsTopic } from './topics/networkingDns';
 import { observabilityDevsecopsTopic } from './topics/observabilityDevsecops';
+import { platformDistributedTopic } from './topics/platformDistributed';
+import { securityDevsecopsTopic } from './topics/securityDevsecops';
 
 const DEVOPS_TOPICS: RoadmapTopic[] = [
+    devopsFoundationsTopic,
     linuxOsTopic,
-    networkingDnsTopic,
     gitScriptingTopic,
+    networkingDnsTopic,
     containersDockerTopic,
+    databasesStorageTopic,
     cicdGitopsTopic,
     cloudArchitectureTopic,
     iacConfigTopic,
     kubernetesTopic,
+    securityDevsecopsTopic,
     observabilityDevsecopsTopic,
+    platformDistributedTopic,
 ].sort((a, b) => a.order - b.order);
 
 const DEVOPS_EXPLANATIONS: Record<string, TopicExplanation> = {
+    'devops-foundations': devopsFoundationsExplanation,
     'linux-os': linuxOsExplanation,
-    'networking-dns': networkingDnsExplanation,
     'git-scripting': gitScriptingExplanation,
+    'networking-dns': networkingDnsExplanation,
     'containers-docker': containersDockerExplanation,
+    'databases-storage': databasesStorageExplanation,
     'cicd-gitops': cicdGitopsExplanation,
     'cloud-architecture': cloudArchitectureExplanation,
     'iac-config': iacConfigExplanation,
     kubernetes: kubernetesExplanation,
+    'security-devsecops': securityDevsecopsExplanation,
     'observability-devsecops': observabilityDevsecopsExplanation,
+    'platform-distributed': platformDistributedExplanation,
 };
 
 export const devopsRoadmap: RoadmapDefinition = {
     id: 'devops',
-    title: 'Junior → Middle DevOps Roadmap',
+    title: 'Complete DevOps Roadmap',
     shortTitle: 'DevOps',
-    eyebrow: 'Practical DevOps curriculum',
-    levelSpan: 'Junior → Middle',
-    shortLevelSpan: 'Jr → Mid',
+    eyebrow: 'End-to-end DevOps curriculum',
+    levelSpan: 'Easy → Complex',
+    shortLevelSpan: 'Easy → Complex',
     summary:
-        'Linux internals, networking, Git & automation, containers, CI/CD & GitOps, cloud & FinOps, Terraform & Ansible, Kubernetes, and observability/SRE.',
+        'A progressive 13-chapter curriculum from foundational CLI, Linux, Git, and networking through containers, stateful data, CI/CD, cloud, IaC, Kubernetes, DevSecOps, observability, and platform engineering.',
     description:
-        'A practical, research-backed curriculum designed to take you from executing scoped tickets to owning production infrastructure, delivery pipelines, and reliability end to end.',
-    tags: ['Linux', 'Docker', 'CI/CD', 'AWS/GCP', 'Terraform', 'Kubernetes', 'SRE'],
+        'A comprehensive, practical DevOps curriculum ordered from accessible fundamentals to complex production systems—packed with runnable configs, hands-on labs, troubleshooting playbooks, deep-dive guides, and authoritative references.',
+    tags: [
+        'Linux',
+        'Networking',
+        'Docker',
+        'Databases',
+        'CI/CD',
+        'Cloud',
+        'Terraform',
+        'Kubernetes',
+        'DevSecOps',
+        'SRE',
+        'Platform',
+    ],
     phases: [
         'Phase 1 · Foundations',
-        'Phase 2 · Delivery & Cloud',
-        'Phase 3 · Scale & Reliability',
+        'Phase 2 · Containers, Data & Delivery',
+        'Phase 3 · Infrastructure, Orchestration & Security',
+        'Phase 4 · Observability, Reliability & Platform Scale',
     ],
     levelLabels: {
-        beginner: 'Junior',
-        intermediate: 'Middle',
-        advanced: 'Advanced',
-        beginnerShort: 'Jr',
-        intermediateShort: 'Mid',
-        advancedShort: 'Adv',
-        beginnerColumn: 'Junior Baseline (0–2 yrs)',
-        intermediateColumn: 'Middle Ownership (2–5 yrs)',
-        advancedColumn: 'Advanced',
+        beginner: 'Easy',
+        intermediate: 'Intermediate',
+        advanced: 'Complex',
+        beginnerShort: 'Easy',
+        intermediateShort: 'Interm',
+        advancedShort: 'Complex',
+        beginnerColumn: 'Easy · Foundations',
+        intermediateColumn: 'Intermediate · Automation',
+        advancedColumn: 'Complex · Production Scale',
     },
     quickStarts: [
         {
-            kicker: 'Start · Phase 1',
-            title: 'Linux, Networking & Scripting',
-            desc: 'Build rock-solid OS, DNS/TLS, Git, and defensive automation foundations.',
-            topicId: 'linux-os',
+            kicker: 'Phase 1 · Foundations',
+            title: 'CLI, Linux, Git & Networking',
+            desc: 'Master terminal workflows, OS internals, defensive scripting, DNS, TLS, and reverse proxies.',
+            topicId: 'devops-foundations',
         },
         {
-            kicker: 'Build · Phase 2',
-            title: 'Docker, CI/CD & Cloud',
-            desc: 'Ship multi-stage containers, OIDC pipelines, GitOps, and AWS/GCP VPCs.',
+            kicker: 'Phase 2 · Delivery',
+            title: 'Containers, Data & CI/CD',
+            desc: 'Build hardened OCI images, operate stateful databases and queues, and ship via GitOps pipelines.',
             topicId: 'containers-docker',
         },
         {
-            kicker: 'Scale · Phase 3',
-            title: 'IaC, Kubernetes & SRE',
-            desc: 'Master modular Terraform, K8s production ops, OpenTelemetry, and DevSecOps.',
-            topicId: 'iac-config',
+            kicker: 'Phase 3 · Infrastructure',
+            title: 'Cloud, IaC, K8s & DevSecOps',
+            desc: 'Architect multi-AZ clouds, modular Terraform, production Kubernetes, and zero-trust supply chains.',
+            topicId: 'cloud-architecture',
+        },
+        {
+            kicker: 'Phase 4 · Scale',
+            title: 'Observability, SRE & Platforms',
+            desc: 'Implement OpenTelemetry, SLO error budgets, service meshes, chaos GameDays, and multi-region DR.',
+            topicId: 'observability-devsecops',
         },
     ],
-    matrixHeading: 'Junior vs Middle Expectations',
-    matrixSubtitle: 'The mindset & scope shift',
-    matrix: JUNIOR_VS_MIDDLE_MATRIX,
+    matrixHeading: 'Complexity Progression Matrix',
+    matrixSubtitle: 'Easy → Intermediate → Complex',
+    matrix: COMPLEXITY_PROGRESSION_MATRIX,
     capstone: CAPSTONE_BLUEPRINT,
     topics: DEVOPS_TOPICS,
     explanations: DEVOPS_EXPLANATIONS,

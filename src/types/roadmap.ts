@@ -73,8 +73,6 @@ export interface RoadmapTopic {
     foundationalOutcome?: string;
     intermediateOutcome?: string;
     advancedOutcome?: string;
-    juniorExpectation?: string;
-    middleExpectation?: string;
     prerequisites: string[];
     coreTools: string[];
     skills: RoadmapSkill[];
